@@ -1,7 +1,7 @@
 [project]
 name = "ahorros-app"
 version = "1.0.0"
-description = "Control compartido de ahorros en USD, compra/venta de divisas, entregas fisicas y comprobantes"
+description = "Control compartido de ahorros en USD fisicos, cajas, abonos y Google Sync"
 requires-python = ">=3.12"
 dependencies = [
     "flet>=1.0.0",
@@ -13,6 +13,10 @@ org = "com.dialca"
 product = "Ahorros"
 app.module = "main"
 app.path = "src"
+
+[tool.flet.splash]
+color = "#0F172A"
+dark_color = "#0F172A"
 
 [tool.flet.android]
 permissions = [
