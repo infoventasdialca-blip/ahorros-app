@@ -1140,6 +1140,14 @@ def main(page: ft.Page):
         page.show_dialog(dlg)
 
     # --- Vistas principales ---
+    home_search_box = ft.TextField(
+        hint_text="Buscar (Ana, Juan, Internet...)",
+        value=state["search"],
+        prefix_icon=ft.Icons.SEARCH,
+        dense=True,
+    )
+    home_cards_col = ft.Column(spacing=10)
+
     def build_home_view(pal: dict):
         cajas = db.list_cajas_with_totals()
         stats = compute_savings(cajas)
@@ -1252,14 +1260,6 @@ def main(page: ft.Page):
             ),
         )
 
-        search_box = ft.TextField(
-            hint_text="Buscar (Ana, Juan, Internet...)",
-            value=state["search"],
-            prefix_icon=ft.Icons.SEARCH,
-            dense=True,
-            on_change=lambda e: (state.update({"search": e.control.value or ""}), render_view()),
-        )
-
         filter_items = [
             ("Todos", f"Todas ({len(cajas)})"),
             ("Pendiente", f"Pendientes ({stats['pendientes_count']})"),
@@ -1281,171 +1281,184 @@ def main(page: ft.Page):
             ],
         )
 
-        q = state["search"].strip().lower()
-        filtered = []
-        for c in cajas:
-            if state["filter"] in ("Pendiente", "Entregado") and c["estatus"] != state["filter"]:
-                continue
-            if state["filter"] in ("Entrada", "Salida") and c["tipo"] != state["filter"]:
-                continue
-            if q:
-                notes = " ".join(m.get("detalle", "") for m in c["movimientos"])
-                blob = f"{c['titulo']} {c['fecha_compra']} {notes}".lower()
-                if q not in blob:
+        def render_cards_only():
+            q = state["search"].strip().lower()
+            filtered = []
+            for c in cajas:
+                if state["filter"] in ("Pendiente", "Entregado") and c["estatus"] != state["filter"]:
                     continue
-            filtered.append(c)
+                if state["filter"] in ("Entrada", "Salida") and c["tipo"] != state["filter"]:
+                    continue
+                if q:
+                    notes = " ".join(m.get("detalle", "") for m in c["movimientos"])
+                    blob = f"{c['titulo']} {c['fecha_compra']} {notes}".lower()
+                    if q not in blob:
+                        continue
+                filtered.append(c)
 
-        cards = []
-        if not filtered:
-            cards.append(
-                ft.Container(
-                    padding=ft.Padding.all(22),
-                    border_radius=ft.BorderRadius.all(12),
-                    bgcolor=pal["card"],
-                    border=ft.Border.all(1, pal["border"]),
-                    alignment=ft.Alignment.CENTER,
-                    content=ft.Text("No hay registros aquí.", color=pal["subtext"]),
+            cards = []
+            if not filtered:
+                cards.append(
+                    ft.Container(
+                        padding=ft.Padding.all(22),
+                        border_radius=ft.BorderRadius.all(12),
+                        bgcolor=pal["card"],
+                        border=ft.Border.all(1, pal["border"]),
+                        alignment=ft.Alignment.CENTER,
+                        content=ft.Text("No hay registros aquí.", color=pal["subtext"]),
+                    )
                 )
-            )
-        else:
-            for c in filtered:
-                is_done = (c["estatus"] == "Entregado")
-                is_in = (c["tipo"] == "Entrada")
-                card_bg = pal["green_bg"] if is_done else pal["card"]
-                card_border = pal["green_border"] if is_done else pal["amber_border"]
+            else:
+                for c in filtered:
+                    is_done = (c["estatus"] == "Entregado")
+                    is_in = (c["tipo"] == "Entrada")
+                    card_bg = pal["green_bg"] if is_done else pal["card"]
+                    card_border = pal["green_border"] if is_done else pal["amber_border"]
 
-                tipo_txt = "COBRAR" if is_in else "PAGAR"
-                tipo_bg = pal["teal_bg"] if is_in else pal["red_bg"]
-                tipo_fg = pal["teal_text"] if is_in else pal["red_text"]
+                    tipo_txt = "COBRAR" if is_in else "PAGAR"
+                    tipo_bg = pal["teal_bg"] if is_in else pal["red_bg"]
+                    tipo_fg = pal["teal_text"] if is_in else pal["red_text"]
 
-                if is_done:
-                    right_lbl = f"${c['total_cargo']:,.2f}"
-                    right_col = pal["green_text"]
-                    if c["total_abono_fisico"] > 0 and c["total_abono_bs_eq"] <= 0.01:
-                        status_txt = "ENTREGADO FÍSICO" if is_in else "PAGADO FÍSICO"
-                    elif c["total_abono_bs_eq"] > 0 and c["total_abono_fisico"] <= 0.01:
-                        status_txt = "CERRADO EN BS"
+                    if is_done:
+                        right_lbl = f"${c['total_cargo']:,.2f}"
+                        right_col = pal["green_text"]
+                        if c["total_abono_fisico"] > 0 and c["total_abono_bs_eq"] <= 0.01:
+                            status_txt = "ENTREGADO FÍSICO" if is_in else "PAGADO FÍSICO"
+                        elif c["total_abono_bs_eq"] > 0 and c["total_abono_fisico"] <= 0.01:
+                            status_txt = "CERRADO EN BS"
+                        else:
+                            status_txt = f"CERRADO (${c['total_abono_fisico']:,.0f} Fís / ${c['total_abono_bs_eq']:,.0f} Bs)"
                     else:
-                        status_txt = f"CERRADO (${c['total_abono_fisico']:,.0f} Fís / ${c['total_abono_bs_eq']:,.0f} Bs)"
-                else:
-                    right_lbl = f"${c['faltante']:,.2f}"
-                    right_col = pal["amber_text"]
-                    status_txt = ""
+                        right_lbl = f"${c['faltante']:,.2f}"
+                        right_col = pal["amber_text"]
+                        status_txt = ""
 
-                sub_line_controls = []
-                if not is_done and c["total_abono"] > 0 and c["total_cargo"] > 0:
-                    prog = max(0.0, min(1.0, c["total_abono"] / c["total_cargo"]))
-                    sub_line_controls.append(
-                        ft.ProgressBar(value=prog, color=pal["primary"], bgcolor=pal["border"])
-                    )
-                    sub_line_controls.append(
-                        ft.Text(
-                            f"Abonado ${c['total_abono']:,.2f} de ${c['total_cargo']:,.2f}",
-                            size=12,
-                            color=pal["text"],
+                    sub_line_controls = []
+                    if not is_done and c["total_abono"] > 0 and c["total_cargo"] > 0:
+                        prog = max(0.0, min(1.0, c["total_abono"] / c["total_cargo"]))
+                        sub_line_controls.append(
+                            ft.ProgressBar(value=prog, color=pal["primary"], bgcolor=pal["border"])
                         )
+                        sub_line_controls.append(
+                            ft.Text(
+                                f"Abonado ${c['total_abono']:,.2f} de ${c['total_cargo']:,.2f}",
+                                size=12,
+                                color=pal["text"],
+                            )
+                        )
+
+                    bs_cargos = sum(
+                        float(m.get("monto_bs") or 0)
+                        for m in c["movimientos"]
+                        if m["clase"] == "Cargo" and m["moneda_origen"] == "VES"
                     )
+                    fecha_txt = f"Compra: {c['fecha_compra']}"
+                    if c.get("fecha_entrega"):
+                        fecha_txt += f"  •  Entrega: {c['fecha_entrega']}"
+                    elif bs_cargos > 0:
+                        fecha_txt += f"  •  Bs. {bs_cargos:,.2f}"
 
-                bs_cargos = sum(
-                    float(m.get("monto_bs") or 0)
-                    for m in c["movimientos"]
-                    if m["clase"] == "Cargo" and m["moneda_origen"] == "VES"
-                )
-                fecha_txt = f"Compra: {c['fecha_compra']}"
-                if c.get("fecha_entrega"):
-                    fecha_txt += f"  •  Entrega: {c['fecha_entrega']}"
-                elif bs_cargos > 0:
-                    fecha_txt += f"  •  Bs. {bs_cargos:,.2f}"
-
-                actions = []
-                if not is_done:
-                    actions.extend(
-                        [
-                            ft.Button(
-                                content="+ Abono",
-                                bgcolor=pal["primary"],
-                                color=ft.Colors.WHITE,
-                                on_click=lambda e, item=c: page.run_task(open_mov_dialog, item, "Abono", False),
-                            ),
-                            ft.Button(
-                                content="Cerrar",
-                                bgcolor=pal["green_border"],
-                                color=ft.Colors.WHITE,
-                                on_click=lambda e, item=c: page.run_task(open_mov_dialog, item, "Abono", True),
-                            ),
+                    actions = []
+                    if not is_done:
+                        actions.extend(
+                            [
+                                ft.Button(
+                                    content="+ Abono",
+                                    bgcolor=pal["primary"],
+                                    color=ft.Colors.WHITE,
+                                    on_click=lambda e, item=c: page.run_task(open_mov_dialog, item, "Abono", False),
+                                ),
+                                ft.Button(
+                                    content="Cerrar",
+                                    bgcolor=pal["green_border"],
+                                    color=ft.Colors.WHITE,
+                                    on_click=lambda e, item=c: page.run_task(open_mov_dialog, item, "Abono", True),
+                                ),
+                                ft.OutlinedButton(
+                                    content="+ Cargo",
+                                    on_click=lambda e, item=c: page.run_task(open_mov_dialog, item, "Cargo", False),
+                                ),
+                            ]
+                        )
+                    else:
+                        actions.append(
                             ft.OutlinedButton(
                                 content="+ Cargo",
                                 on_click=lambda e, item=c: page.run_task(open_mov_dialog, item, "Cargo", False),
-                            ),
-                        ]
-                    )
-                else:
+                            )
+                        )
                     actions.append(
-                        ft.OutlinedButton(
-                            content="+ Cargo",
-                            on_click=lambda e, item=c: page.run_task(open_mov_dialog, item, "Cargo", False),
+                        ft.TextButton(
+                            content="Ver",
+                            on_click=lambda e, item=c: page.run_task(open_caja_detail_dialog, item),
                         )
                     )
-                actions.append(
-                    ft.TextButton(
-                        content="Ver",
-                        on_click=lambda e, item=c: page.run_task(open_caja_detail_dialog, item),
+
+                    card_items = [
+                        ft.Row(
+                            alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                            controls=[
+                                ft.Row(
+                                    spacing=6,
+                                    expand=True,
+                                    controls=[
+                                        ft.Container(
+                                            padding=ft.Padding.symmetric(horizontal=7, vertical=2),
+                                            border_radius=ft.BorderRadius.all(6),
+                                            bgcolor=tipo_bg,
+                                            content=ft.Text(tipo_txt, size=10, weight=ft.FontWeight.BOLD, color=tipo_fg),
+                                        ),
+                                        ft.Text(c["titulo"], size=16, weight=ft.FontWeight.BOLD, color=pal["text"], expand=True),
+                                    ],
+                                ),
+                                ft.Text(right_lbl, size=18, weight=ft.FontWeight.BOLD, color=right_col),
+                            ],
+                        ),
+                        *sub_line_controls,
+                        ft.Row(
+                            alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                            controls=[
+                                ft.Text(fecha_txt, size=11, color=pal["subtext"]),
+                                *(
+                                    [
+                                        ft.Container(
+                                            padding=ft.Padding.symmetric(horizontal=7, vertical=2),
+                                            border_radius=ft.BorderRadius.all(12),
+                                            bgcolor=pal["green_border"],
+                                            content=ft.Text(status_txt, size=10, weight=ft.FontWeight.BOLD, color=ft.Colors.WHITE),
+                                        )
+                                    ]
+                                    if status_txt
+                                    else []
+                                ),
+                            ],
+                        ),
+                        ft.Row(wrap=True, spacing=6, run_spacing=6, controls=actions),
+                    ]
+
+                    cards.append(
+                        ft.Container(
+                            padding=ft.Padding.all(13),
+                            border_radius=ft.BorderRadius.all(12),
+                            bgcolor=card_bg,
+                            border=ft.Border.all(1.5, card_border),
+                            content=ft.Column(spacing=6, controls=card_items),
+                        )
                     )
-                )
 
-                card_items = [
-                    ft.Row(
-                        alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
-                        controls=[
-                            ft.Row(
-                                spacing=6,
-                                expand=True,
-                                controls=[
-                                    ft.Container(
-                                        padding=ft.Padding.symmetric(horizontal=7, vertical=2),
-                                        border_radius=ft.BorderRadius.all(6),
-                                        bgcolor=tipo_bg,
-                                        content=ft.Text(tipo_txt, size=10, weight=ft.FontWeight.BOLD, color=tipo_fg),
-                                    ),
-                                    ft.Text(c["titulo"], size=16, weight=ft.FontWeight.BOLD, color=pal["text"], expand=True),
-                                ],
-                            ),
-                            ft.Text(right_lbl, size=18, weight=ft.FontWeight.BOLD, color=right_col),
-                        ],
-                    ),
-                    *sub_line_controls,
-                    ft.Row(
-                        alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
-                        controls=[
-                            ft.Text(fecha_txt, size=11, color=pal["subtext"]),
-                            *(
-                                [
-                                    ft.Container(
-                                        padding=ft.Padding.symmetric(horizontal=7, vertical=2),
-                                        border_radius=ft.BorderRadius.all(12),
-                                        bgcolor=pal["green_border"],
-                                        content=ft.Text(status_txt, size=10, weight=ft.FontWeight.BOLD, color=ft.Colors.WHITE),
-                                    )
-                                ]
-                                if status_txt
-                                else []
-                            ),
-                        ],
-                    ),
-                    ft.Row(wrap=True, spacing=6, run_spacing=6, controls=actions),
-                ]
+            home_cards_col.controls = cards
 
-                cards.append(
-                    ft.Container(
-                        padding=ft.Padding.all(13),
-                        border_radius=ft.BorderRadius.all(12),
-                        bgcolor=card_bg,
-                        border=ft.Border.all(1.5, card_border),
-                        content=ft.Column(spacing=6, controls=card_items),
-                    )
-                )
+        def on_search_change(e):
+            state["search"] = e.control.value or ""
+            render_cards_only()
+            home_cards_col.update()
 
-        return [header, rates_bar, summary_card, search_box, filter_row, *cards]
+        if (home_search_box.value or "") != state["search"]:
+            home_search_box.value = state["search"]
+        home_search_box.on_change = on_search_change
+        render_cards_only()
+
+        return [header, rates_bar, summary_card, home_search_box, filter_row, home_cards_col]
 
     def build_form_view(pal: dict):
         f_rate_box.controls = [
