@@ -1,0 +1,20 @@
+[project]
+name = "ahorros-app"
+version = "1.0.0"
+description = "Control compartido de ahorros en USD, compra/venta de divisas, entregas fisicas y comprobantes"
+requires-python = ">=3.12"
+dependencies = [
+    "flet>=1.0.0",
+    "requests",
+]
+
+[tool.flet]
+org = "com.dialca"
+product = "Ahorros"
+app.module = "main"
+app.path = "src"
+
+[tool.flet.android]
+permissions = [
+    "android.permission.INTERNET",
+]
